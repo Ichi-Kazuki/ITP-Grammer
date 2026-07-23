@@ -55,7 +55,9 @@ function blueprint({
   secondarySkills = [],
   sentencePattern,
   requiredReasoning,
-  explanation,
+  correctReason,
+  reasoningSummary,
+  grammarRule,
   editorDifficulty,
   distractors,
 }: {
@@ -63,7 +65,9 @@ function blueprint({
   secondarySkills?: SkillRef[];
   sentencePattern: string;
   requiredReasoning: string[];
-  explanation: string;
+  correctReason: string;
+  reasoningSummary: string;
+  grammarRule: string;
   editorDifficulty: 1 | 2 | 3 | 4 | 5;
   distractors: Array<[AnswerLabel, string, string]>;
 }): ItemBlueprint {
@@ -81,7 +85,10 @@ function blueprint({
     ),
     editorDifficulty,
     empiricalDifficulty: null,
-    explanation,
+    explanation: correctReason,
+    correctReason,
+    reasoningSummary,
+    grammarRule,
     validationStatus: "DEVELOPMENT_VALIDATED",
   };
 }
@@ -89,9 +96,10 @@ function blueprint({
 export const seedQuestions: Question[] = [
   {
     itemId: "item-structure-001",
-    itemVersionId: "version-structure-001-v1",
-    versionNumber: 1,
+    itemVersionId: "version-structure-001-v2",
+    versionNumber: 2,
     developmentOrder: 1,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "STRUCTURE",
     sentenceWithBlank:
       "The collection of early maps [[BLANK]] in the west gallery of the museum.",
@@ -135,8 +143,12 @@ export const seedQuestions: Question[] = [
         "主語と display の意味関係から受動態を選ぶ",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "前置詞句 of early maps の中の複数名詞 maps に引かれず、主語の中心語 collection に動詞を一致させます。",
+      reasoningSummary:
+        "まず主語を collection of early maps のまとまりで捉え、動詞と一致する中心語が単数の collection だと見抜きます。次に、maps は「展示される」ため受動態を選びます。",
+      grammarRule:
+        "主語と動詞の一致は前置詞句内の名詞ではなく主語の中心語で決めます。受動態は be + 過去分詞で作ります。",
       distractors: [
         ["A", "attractor_noun_agreement", "maps を主語と誤認させる"],
         ["B", "voice_confusion", "能動態と受動態を混同させる"],
@@ -146,9 +158,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-structure-002",
-    itemVersionId: "version-structure-002-v1",
-    versionNumber: 1,
+    itemVersionId: "version-structure-002-v2",
+    versionNumber: 2,
     developmentOrder: 2,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "STRUCTURE",
     sentenceWithBlank:
       "Only after the survey had ended [[BLANK]] a significant error in the data.",
@@ -192,8 +205,12 @@ export const seedQuestions: Question[] = [
         "did の後を動詞原形にする",
       ],
       editorDifficulty: 3,
-      explanation:
+      correctReason:
         "Only after ... が文頭に来ると、主節は did + 主語 + 動詞原形の倒置になります。",
+      reasoningSummary:
+        "文頭の Only after the survey had ended を合図として見つけ、空所から始まる主節に助動詞倒置が必要だと判断します。",
+      grammarRule:
+        "Onlyを含む制限的な副詞表現が文頭に置かれると、主節は助動詞 + 主語 + 動詞原形の語順になります。",
       distractors: [
         ["A", "missing_inversion", "通常語順のままにする"],
         ["C", "double_past_marking", "did と過去形を重ねる"],
@@ -203,9 +220,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-structure-003",
-    itemVersionId: "version-structure-003-v1",
-    versionNumber: 1,
+    itemVersionId: "version-structure-003-v2",
+    versionNumber: 2,
     developmentOrder: 3,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "STRUCTURE",
     sentenceWithBlank:
       "The new policy is intended not only to reduce waste [[BLANK]] employee awareness.",
@@ -247,8 +265,12 @@ export const seedQuestions: Question[] = [
         "to reduce と同じ不定詞構造を後半にも置く",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "相関接続詞 not only ... but also の両側には、同じ文法形式を置く必要があります。",
+      reasoningSummary:
+        "空所の前に not only to reduce があるため、対になる but also と、同じ形の to increase を探します。",
+      grammarRule:
+        "not only A but also Bでは、AとBを同じ文法形式にそろえます。",
       distractors: [
         ["B", "mixed_nonfinite_forms", "不定詞と動名詞を混在させる"],
         ["C", "clause_phrase_mismatch", "句と節を並列させる"],
@@ -258,9 +280,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-structure-004",
-    itemVersionId: "version-structure-004-v1",
-    versionNumber: 1,
+    itemVersionId: "version-structure-004-v2",
+    versionNumber: 2,
     developmentOrder: 4,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "STRUCTURE",
     sentenceWithBlank:
       "Scientists are still uncertain [[BLANK]] the sudden decline in the population.",
@@ -303,8 +326,12 @@ export const seedQuestions: Question[] = [
         "what が節内の主語であると判断する",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "uncertain の内容を示す間接疑問節です。what 自体が caused の主語なので、助動詞 did は不要です。",
+      reasoningSummary:
+        "uncertain の後ろに「何が原因だったか」を表す節が必要です。what が caused の主語になっているかを確認します。",
+      grammarRule:
+        "間接疑問は原則として平叙文語順を使います。疑問詞が主語の場合、do / does / didは加えません。",
       distractors: [
         ["B", "direct_question_order", "直接疑問の助動詞を持ち込む"],
         ["C", "wh_word_misplacement", "疑問詞を後置する"],
@@ -314,9 +341,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-written-001",
-    itemVersionId: "version-written-001-v1",
-    versionNumber: 1,
+    itemVersionId: "version-written-001-v2",
+    versionNumber: 2,
     developmentOrder: 5,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "WRITTEN_EXPRESSION",
     parts: [
       { ordinal: 1, text: "The quality of the samples ", label: null, isError: false, explanation: null, correctionText: null },
@@ -336,8 +364,12 @@ export const seedQuestions: Question[] = [
         "現在完了の助動詞を単数主語に一致させる",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "of the samples は前置詞句です。主語の中心語 quality は単数なので、have を has に直します。",
+      reasoningSummary:
+        "文頭の主語全体から中心語 quality を取り出します。直後の複数名詞 samples ではなく、quality に現在完了の助動詞を一致させます。",
+      grammarRule:
+        "A of Bの主語では通常Aが中心語です。単数主語の現在完了は has + 過去分詞を使います。",
       distractors: [
         ["B", "valid_participle_suspicion", "過去分詞を誤りに見せる"],
         ["C", "valid_adverb_suspicion", "長い副詞を誤りに見せる"],
@@ -347,9 +379,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-written-002",
-    itemVersionId: "version-written-002-v1",
-    versionNumber: 1,
+    itemVersionId: "version-written-002-v2",
+    versionNumber: 2,
     developmentOrder: 6,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "WRITTEN_EXPRESSION",
     parts: [
       { ordinal: 1, text: "Each", label: "A", isError: false, explanation: "Each of + 複数名詞は単数として扱う正しい主語表現です。", correctionText: null },
@@ -369,8 +402,12 @@ export const seedQuestions: Question[] = [
         "受動態の be 動詞を単数形にする",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "Each は文法上単数です。そのため were evaluated ではなく was evaluated を使います。",
+      reasoningSummary:
+        "Each of the proposals のうち動詞の数を決める語は Each です。proposals の複数形に引かれないようにします。",
+      grammarRule:
+        "Each of + 複数名詞は単数扱いです。受動態のbe動詞も単数形に一致させます。",
       distractors: [
         ["A", "quantifier_suspicion", "Each of の形自体を疑わせる"],
         ["C", "adverb_position_suspicion", "副詞位置を疑わせる"],
@@ -380,9 +417,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-written-003",
-    itemVersionId: "version-written-003-v1",
-    versionNumber: 1,
+    itemVersionId: "version-written-003-v2",
+    versionNumber: 2,
     developmentOrder: 7,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "WRITTEN_EXPRESSION",
     parts: [
       { ordinal: 1, text: "The researchers ", label: null, isError: false, explanation: null, correctionText: null },
@@ -404,8 +442,12 @@ export const seedQuestions: Question[] = [
         "不要な前置詞 about を除く",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "discuss は他動詞なので、talk about と混同せず discussed the results とします。",
+      reasoningSummary:
+        "discussed の直後に目的語 the results があることを確認し、目的語の前の about が不要だと判断します。",
+      grammarRule:
+        "discussは目的語を直接取る他動詞です。discuss aboutではなく discuss + 目的語とします。",
       distractors: [
         ["B", "idiom_suspicion", "正しい副詞句を疑わせる"],
         ["C", "gerund_after_preposition_suspicion", "前置詞後の動名詞を疑わせる"],
@@ -415,9 +457,10 @@ export const seedQuestions: Question[] = [
   },
   {
     itemId: "item-written-004",
-    itemVersionId: "version-written-004-v1",
-    versionNumber: 1,
+    itemVersionId: "version-written-004-v2",
+    versionNumber: 2,
     developmentOrder: 8,
+    contentSet: "DEVELOPMENT_SEED",
     itemType: "WRITTEN_EXPRESSION",
     parts: [
       { ordinal: 1, text: "Although", label: "A", isError: false, explanation: "Although は後ろに完全な節を取り、譲歩を表す正しい接続詞です。", correctionText: null },
@@ -437,8 +480,12 @@ export const seedQuestions: Question[] = [
         "形容詞 rapid ではなく副詞 rapidly を選ぶ",
       ],
       editorDifficulty: 2,
-      explanation:
+      correctReason:
         "process は動詞なので、処理の速さを表す語には形容詞 rapid ではなく副詞 rapidly を使います。",
+      reasoningSummary:
+        "more rapid が何を説明しているかを確認します。名詞ではなく動詞 process の様態を修飾しているため、副詞形が必要です。",
+      grammarRule:
+        "動詞の動作のしかたを修飾するときは副詞を使います。rapidの副詞形は rapidly です。",
       distractors: [
         ["A", "subordinator_suspicion", "正しい従属接続詞を疑わせる"],
         ["C", "comparison_marker_suspicion", "比較の than を疑わせる"],

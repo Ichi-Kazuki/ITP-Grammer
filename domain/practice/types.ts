@@ -1,6 +1,7 @@
 import type {
   AnswerFeedback,
   AnswerLabel,
+  ContentSet,
   PublicQuestion,
   Question,
 } from "../items/types.ts";
@@ -36,13 +37,15 @@ export interface PracticeView {
   total: number;
   answeredCount: number;
   correctCount: number;
+  contentSet: ContentSet | null;
   question: PublicQuestion | null;
   feedback: AnswerFeedback | null;
 }
 
 export interface PracticeRepository {
   ensureReady(): Promise<void>;
-  getPublishedQuestions(): Promise<Question[]>;
+  getCurrentPublishedQuestions(): Promise<Question[]>;
+  getQuestionsByVersionIds(itemVersionIds: string[]): Promise<Question[]>;
   findActiveSession(learnerId: string): Promise<StudySessionRecord | null>;
   findSession(
     sessionId: string,
@@ -55,6 +58,13 @@ export interface PracticeRepository {
   getSessionItems(sessionId: string): Promise<SessionItemRecord[]>;
   getResponses(sessionId: string): Promise<StoredResponse[]>;
   saveResponse(response: StoredResponse): Promise<void>;
-  moveSession(sessionId: string, currentPosition: number): Promise<void>;
-  completeSession(sessionId: string): Promise<void>;
+  advanceSession(
+    sessionId: string,
+    expectedPosition: number,
+    nextPosition: number,
+  ): Promise<boolean>;
+  completeSession(
+    sessionId: string,
+    expectedPosition: number,
+  ): Promise<boolean>;
 }

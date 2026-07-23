@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type {
   AnswerLabel,
   PublicQuestion,
@@ -10,7 +17,12 @@ import type { PracticeView } from "../domain/practice/types";
 type RequestAction =
   | { action: "start" }
   | { action: "restart" }
-  | { action: "next"; sessionId: string }
+  | {
+      action: "next";
+      sessionId: string;
+      itemVersionId: string;
+      expectedPosition: number;
+    }
   | {
       action: "answer";
       sessionId: string;
@@ -28,6 +40,7 @@ async function requestPractice(payload: RequestAction): Promise<PracticeView> {
     view?: PracticeView;
     error?: string;
   };
+
   if (!response.ok || !data.view) {
     throw new Error(
       data.error ?? "演習データを読み込めませんでした。",
@@ -48,12 +61,11 @@ function StructurePrompt({
   onSelect: (label: AnswerLabel) => void;
 }) {
   const [before, after] = question.sentenceWithBlank.split("[[BLANK]]");
+  const groupName = `answer-${question.itemVersionId}`;
 
   return (
-    <>
-      <p className="question-instruction">
-        空所に入る最も適切な語句を選んでください。
-      </p>
+    <fieldset className="answer-fieldset" disabled={locked}>
+      <legend>空所に入る最も適切な語句を選んでください。</legend>
       <p className="structure-sentence">
         {before}
         <span className="blank" aria-label="空所">
@@ -61,25 +73,40 @@ function StructurePrompt({
         </span>
         {after}
       </p>
-      <div className="option-list" role="radiogroup" aria-label="選択肢">
+      <div className="option-list">
         {question.options.map((option) => (
-          <button
-            type="button"
-            role="radio"
-            aria-checked={selected === option.label}
-            className={`option-button ${
+          <label
+            className={`option-choice ${
               selected === option.label ? "is-selected" : ""
             }`}
-            disabled={locked}
             key={option.label}
-            onClick={() => onSelect(option.label)}
           >
-            <span className="option-label">{option.label}</span>
-            <span>{option.text}</span>
-          </button>
+            <input
+              className="choice-input"
+              type="radio"
+              name={groupName}
+              value={option.label}
+              checked={selected === option.label}
+              aria-label={`${option.label}. ${option.text}`}
+              onChange={() => onSelect(option.label)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onSelect(option.label);
+                }
+              }}
+            />
+            <span className="option-label" aria-hidden="true">
+              {option.label}
+            </span>
+            <span className="option-text">{option.text}</span>
+            <span className="selection-state" aria-hidden="true">
+              選択中
+            </span>
+          </label>
         ))}
       </div>
-    </>
+    </fieldset>
   );
 }
 
@@ -94,38 +121,51 @@ function WrittenExpressionPrompt({
   locked: boolean;
   onSelect: (label: AnswerLabel) => void;
 }) {
+  const groupName = `answer-${question.itemVersionId}`;
+
   return (
-    <>
-      <p className="question-instruction">
+    <fieldset className="answer-fieldset" disabled={locked}>
+      <legend>
         文法または語法に誤りがある下線部を1つ選んでください。
+      </legend>
+      <p className="written-help">
+        下線部を選択できます。文字の下にA〜Dのラベルがあります。
       </p>
-      <div
-        className="written-sentence"
-        role="radiogroup"
-        aria-label="下線部 A から D"
-      >
+      <div className="written-sentence">
         {question.parts.map((part) =>
           part.label ? (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={selected === part.label}
-              className={`underlined-part ${
+            <label
+              className={`underlined-choice ${
                 selected === part.label ? "is-selected" : ""
               }`}
-              disabled={locked}
               key={part.ordinal}
-              onClick={() => onSelect(part.label as AnswerLabel)}
             >
+              <input
+                className="choice-input"
+                type="radio"
+                name={groupName}
+                value={part.label}
+                checked={selected === part.label}
+                aria-label={`${part.label}. ${part.text.trim()}`}
+                onChange={() => onSelect(part.label as AnswerLabel)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    onSelect(part.label as AnswerLabel);
+                  }
+                }}
+              />
               <span className="underline-text">{part.text}</span>
-              <span className="underline-label">{part.label}</span>
-            </button>
+              <span className="underline-label" aria-hidden="true">
+                {part.label}
+              </span>
+            </label>
           ) : (
             <span key={part.ordinal}>{part.text}</span>
           ),
         )}
       </div>
-    </>
+    </fieldset>
   );
 }
 
@@ -157,63 +197,115 @@ function QuestionPrompt({
   );
 }
 
-function FeedbackPanel({ view }: { view: PracticeView }) {
+function FeedbackPanel({
+  view,
+  focusRef,
+}: {
+  view: PracticeView;
+  focusRef: RefObject<HTMLElement | null>;
+}) {
   const feedback = view.feedback;
   if (!feedback) return null;
 
+  const correct = feedback.labels.find((label) => label.isCorrectAnswer);
+
   return (
-    <section className="feedback-section" aria-live="polite">
-      <div
+    <section
+      className="feedback-section"
+      aria-live="polite"
+      aria-labelledby="feedback-heading"
+      ref={focusRef}
+      tabIndex={-1}
+    >
+      <header
         className={`result-banner ${
           feedback.isCorrect ? "is-correct" : "is-incorrect"
         }`}
       >
         <span className="result-mark" aria-hidden="true">
-          {feedback.isCorrect ? "✓" : "×"}
+          {feedback.isCorrect ? "✓" : "!"}
         </span>
-        <div>
+        <div className="result-copy">
           <p className="result-eyebrow">
-            {feedback.isCorrect ? "Correct" : "Review"}
+            {feedback.isCorrect ? "Correct" : "Incorrect"}
           </p>
-          <h2>
-            {feedback.isCorrect
-              ? "正解です"
-              : `正解は ${feedback.correctLabel} です`}
+          <h2 id="feedback-heading">
+            {feedback.isCorrect ? "正解です" : "ここを見直しましょう"}
           </h2>
+          <p className="correct-answer">
+            <span>正解</span>
+            <strong>{feedback.correctLabel}</strong>
+            {correct ? <b>{correct.text}</b> : null}
+          </p>
         </div>
+      </header>
+
+      <div className="learning-priority">
+        <article className="learning-block">
+          <p className="section-kicker">WHY — 正解になる中心理由</p>
+          <p>{feedback.correctReason}</p>
+        </article>
+        <article className="learning-block analysis-block">
+          <p className="section-kicker">WHERE TO LOOK — 文の判断ポイント</p>
+          <p>{feedback.reasoningSummary}</p>
+        </article>
       </div>
 
-      <div className="explanation-block">
-        <p className="section-kicker">WHY IT WORKS</p>
-        <p>{feedback.explanation}</p>
-      </div>
+      <section className="choice-review" aria-labelledby="choice-review-title">
+        <div className="section-heading">
+          <p className="section-kicker">CHOICE REVIEW</p>
+          <h3 id="choice-review-title">A〜Dをすべて確認</h3>
+        </div>
+        <div className="rationale-grid">
+          {feedback.labels.map((label) => {
+            const isSelected = label.label === feedback.selectedLabel;
+            return (
+              <article
+                className={`rationale-card ${
+                  label.isCorrectAnswer ? "is-answer" : ""
+                } ${isSelected ? "is-your-answer" : ""}`}
+                key={label.label}
+              >
+                <div className="rationale-heading">
+                  <span className="rationale-label">{label.label}</span>
+                  <div>
+                    <strong>{label.text}</strong>
+                    <div className="answer-tags">
+                      {label.isCorrectAnswer ? (
+                        <span className="answer-tag is-key">正解</span>
+                      ) : (
+                        <span className="answer-tag">誤りではない／不正解</span>
+                      )}
+                      {isSelected ? (
+                        <span className="answer-tag is-selected-tag">
+                          あなたの回答
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+                <p>{label.explanation}</p>
+                {label.correctionText ? (
+                  <p className="correction">
+                    修正：<strong>{label.correctionText}</strong>
+                  </p>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
-      <div className="rationale-grid">
-        {feedback.labels.map((label) => (
-          <article
-            className={`rationale-card ${
-              label.isCorrectAnswer ? "is-answer" : ""
-            }`}
-            key={label.label}
-          >
-            <div className="rationale-heading">
-              <span className="rationale-label">{label.label}</span>
-              <span>
-                {label.isCorrectAnswer ? "正解" : "誤答になる理由"}
-              </span>
-            </div>
-            <p>{label.explanation}</p>
-            {label.correctionText ? (
-              <p className="correction">
-                修正：<strong>{label.correctionText}</strong>
-              </p>
-            ) : null}
-          </article>
-        ))}
-      </div>
+      <section className="grammar-point" aria-labelledby="grammar-point-title">
+        <p className="section-kicker">GRAMMAR POINT</p>
+        <h3 id="grammar-point-title">
+          {feedback.blueprint.primarySkill.nameJa}
+        </h3>
+        <p>{feedback.grammarRule}</p>
+      </section>
 
       <details className="blueprint-panel">
-        <summary>Item Blueprintを確認</summary>
+        <summary>Item Blueprintの詳細（教材編集情報）</summary>
         <div className="blueprint-content">
           <dl>
             <div>
@@ -221,12 +313,22 @@ function FeedbackPanel({ view }: { view: PracticeView }) {
               <dd>{feedback.blueprint.primarySkill.nameJa}</dd>
             </div>
             <div>
-              <dt>Difficulty</dt>
-              <dd>{feedback.blueprint.editorDifficulty} / 5</dd>
+              <dt>Secondary skills</dt>
+              <dd>
+                {feedback.blueprint.secondarySkills.length > 0
+                  ? feedback.blueprint.secondarySkills
+                      .map((skill) => skill.nameJa)
+                      .join("、")
+                  : "なし"}
+              </dd>
             </div>
             <div>
               <dt>Sentence pattern</dt>
               <dd>{feedback.blueprint.sentencePattern}</dd>
+            </div>
+            <div>
+              <dt>Editor difficulty</dt>
+              <dd>{feedback.blueprint.editorDifficulty} / 5</dd>
             </div>
             <div>
               <dt>Validation</dt>
@@ -252,29 +354,44 @@ export default function Home() {
   const [selected, setSelected] = useState<AnswerLabel | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [failedAction, setFailedAction] = useState<RequestAction | null>(null);
+  const requestInFlightRef = useRef(false);
+  const feedbackRef = useRef<HTMLElement>(null);
+  const questionHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previousPositionRef = useRef<number | null>(null);
+  const previousFeedbackRef = useRef(false);
 
   const send = useCallback(async (payload: RequestAction) => {
+    if (requestInFlightRef.current) return null;
+
+    requestInFlightRef.current = true;
     setBusy(true);
     setError(null);
     try {
       const nextView = await requestPractice(payload);
       setView(nextView);
       setSelected(nextView.feedback?.selectedLabel ?? null);
+      setFailedAction(null);
+      return nextView;
     } catch (caught) {
       setError(
         caught instanceof Error
           ? caught.message
           : "予期しないエラーが発生しました。",
       );
+      setFailedAction(payload);
+      return null;
     } finally {
+      requestInFlightRef.current = false;
       setBusy(false);
     }
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    const initialAction: RequestAction = { action: "start" };
 
-    requestPractice({ action: "start" })
+    requestPractice(initialAction)
       .then((initialView) => {
         if (cancelled) return;
         setView(initialView);
@@ -287,6 +404,7 @@ export default function Home() {
             ? caught.message
             : "予期しないエラーが発生しました。",
         );
+        setFailedAction(initialAction);
       })
       .finally(() => {
         if (!cancelled) setBusy(false);
@@ -297,6 +415,25 @@ export default function Home() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!view) return;
+
+    const hasFeedback = Boolean(view.feedback);
+    if (hasFeedback && !previousFeedbackRef.current) {
+      feedbackRef.current?.focus();
+      feedbackRef.current?.scrollIntoView({ block: "start" });
+    } else if (
+      !hasFeedback &&
+      previousPositionRef.current !== null &&
+      previousPositionRef.current !== view.currentPosition
+    ) {
+      questionHeadingRef.current?.focus();
+    }
+
+    previousPositionRef.current = view.currentPosition;
+    previousFeedbackRef.current = hasFeedback;
+  }, [view]);
+
   const progress = useMemo(() => {
     if (!view || view.total === 0) return 0;
     if (view.status === "COMPLETED") return 100;
@@ -304,7 +441,15 @@ export default function Home() {
   }, [view]);
 
   async function submitAnswer() {
-    if (!view?.question || !selected) return;
+    if (
+      !view?.question ||
+      !selected ||
+      view.feedback ||
+      busy ||
+      requestInFlightRef.current
+    ) {
+      return;
+    }
     await send({
       action: "answer",
       sessionId: view.sessionId,
@@ -314,14 +459,30 @@ export default function Home() {
   }
 
   async function goNext() {
-    if (!view) return;
-    setSelected(null);
-    await send({ action: "next", sessionId: view.sessionId });
+    if (
+      !view?.question ||
+      !view.feedback ||
+      busy ||
+      requestInFlightRef.current
+    ) {
+      return;
+    }
+    await send({
+      action: "next",
+      sessionId: view.sessionId,
+      itemVersionId: view.question.itemVersionId,
+      expectedPosition: view.currentPosition,
+    });
   }
 
   async function restart() {
-    setSelected(null);
+    if (busy || requestInFlightRef.current) return;
     await send({ action: "restart" });
+  }
+
+  async function retryFailedAction() {
+    if (!failedAction || busy || requestInFlightRef.current) return;
+    await send(failedAction);
   }
 
   return (
@@ -338,15 +499,19 @@ export default function Home() {
             </p>
           </div>
         </div>
-        <span className="seed-badge">DEVELOPMENT SEED · 8 ITEMS</span>
+        <span className="seed-badge">
+          {view?.contentSet === "GOLD_SET"
+            ? "GOLD SET"
+            : "DEVELOPMENT SEED · 8 ITEMS"}
+        </span>
       </header>
 
       <div className="study-layout">
-        <aside className="study-sidebar">
+        <aside className="study-sidebar" aria-label="演習の進捗">
           <p className="sidebar-kicker">PRACTICE SESSION</p>
           <h1>文法を、理由まで。</h1>
           <p className="sidebar-copy">
-            正解を当てるだけでなく、4つの選択肢すべてを比較して判断の根拠を確認します。
+            正解を当てるだけでなく、文のどこを見るべきだったかを確認してから次へ進みます。
           </p>
 
           <div className="session-stats">
@@ -366,7 +531,14 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="progress-track" aria-label={`進捗 ${progress}%`}>
+          <div
+            className="progress-track"
+            role="progressbar"
+            aria-label="演習の進捗"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
             <span style={{ width: `${progress}%` }} />
           </div>
 
@@ -375,12 +547,32 @@ export default function Home() {
           </p>
         </aside>
 
-        <section className="practice-column">
-          {error ? (
+        <section className="practice-column" aria-busy={busy}>
+          {error && view ? (
+            <div className="error-banner" role="alert">
+              <div>
+                <strong>通信を完了できませんでした</strong>
+                <p>{error}</p>
+              </div>
+              <button
+                type="button"
+                disabled={busy || !failedAction}
+                onClick={retryFailedAction}
+              >
+                再試行
+              </button>
+            </div>
+          ) : null}
+
+          {!view && error ? (
             <div className="error-panel" role="alert">
               <h2>読み込みに失敗しました</h2>
               <p>{error}</p>
-              <button type="button" onClick={() => send({ action: "start" })}>
+              <button
+                type="button"
+                disabled={busy || !failedAction}
+                onClick={retryFailedAction}
+              >
                 再試行
               </button>
             </div>
@@ -402,7 +594,7 @@ export default function Home() {
                 <span>/ {view.total} correct</span>
               </p>
               <p>
-                解答は学習履歴として保存済みです。履歴一覧と間違い保存は次のフェーズで追加します。
+                8問目で安全に終了しました。回答は学習履歴として保存されています。
               </p>
               <button
                 type="button"
@@ -418,6 +610,13 @@ export default function Home() {
           {view?.status === "IN_PROGRESS" && view.question ? (
             <>
               <section className="question-card">
+                <h2
+                  className="visually-hidden"
+                  ref={questionHeadingRef}
+                  tabIndex={-1}
+                >
+                  問題 {view.currentPosition + 1}
+                </h2>
                 <div className="question-meta">
                   <span>
                     QUESTION {view.currentPosition + 1} OF {view.total}
@@ -438,20 +637,24 @@ export default function Home() {
 
                 {!view.feedback ? (
                   <div className="question-actions">
-                    <p>{selected ? `${selected} を選択中` : "回答を選択してください"}</p>
+                    <p aria-live="polite">
+                      {selected
+                        ? `${selected} を選択中`
+                        : "A〜Dから回答を選択してください"}
+                    </p>
                     <button
                       type="button"
                       className="primary-action"
                       disabled={!selected || busy}
                       onClick={submitAnswer}
                     >
-                      {busy ? "採点中…" : "回答する"}
+                      {busy ? "採点中…" : "回答を確定する"}
                     </button>
                   </div>
                 ) : null}
               </section>
 
-              <FeedbackPanel view={view} />
+              <FeedbackPanel view={view} focusRef={feedbackRef} />
 
               {view.feedback ? (
                 <div className="next-row">
@@ -460,14 +663,16 @@ export default function Home() {
                   </span>
                   <button
                     type="button"
-                    className="primary-action"
+                    className="primary-action next-action"
                     disabled={busy}
                     onClick={goNext}
                   >
-                    {view.currentPosition === view.total - 1
-                      ? "演習を完了"
-                      : "次の問題へ"}
-                    <span aria-hidden="true"> →</span>
+                    {busy
+                      ? "読み込み中…"
+                      : view.currentPosition === view.total - 1
+                        ? "演習を完了する"
+                        : "次の問題へ"}
+                    {!busy ? <span aria-hidden="true"> →</span> : null}
                   </button>
                 </div>
               ) : null}
@@ -478,7 +683,7 @@ export default function Home() {
 
       <footer>
         <p>
-          本サービスは非公式の学習用プロトタイプであり、ETSとは提携していません。現在の問題は開発用仮データです。
+          本サービスは非公式の学習用プロトタイプであり、ETSとは提携していません。現在の問題は開発用Seedです。
         </p>
       </footer>
     </main>

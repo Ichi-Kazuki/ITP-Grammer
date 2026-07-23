@@ -21,6 +21,7 @@ const schemaStatements = [
     publication_status TEXT NOT NULL DEFAULT 'DRAFT',
     editor_difficulty INTEGER NOT NULL CHECK(editor_difficulty BETWEEN 1 AND 5),
     empirical_difficulty REAL,
+    content_set TEXT NOT NULL DEFAULT 'DEVELOPMENT_SEED',
     content_hash TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     published_at TEXT,
@@ -32,6 +33,9 @@ const schemaStatements = [
     sentence_pattern TEXT NOT NULL,
     required_reasoning TEXT NOT NULL,
     explanation TEXT NOT NULL,
+    correct_reason TEXT NOT NULL DEFAULT '',
+    reasoning_summary TEXT NOT NULL DEFAULT '',
+    grammar_rule TEXT NOT NULL DEFAULT '',
     validation_status TEXT NOT NULL DEFAULT 'DRAFT'
   )`,
   `CREATE TABLE IF NOT EXISTS blueprint_secondary_skills (
@@ -138,14 +142,70 @@ const schemaStatements = [
 
 let initialization: Promise<void> | null = null;
 
+async function ensurePhase35Columns() {
+  if (!env.DB) {
+    throw new Error("Cloudflare D1 binding DB is unavailable");
+  }
+
+  const blueprintInfo = await env.DB
+    .prepare("PRAGMA table_info(item_blueprints)")
+    .all<{ name: string }>();
+  const blueprintColumns = new Set(
+    blueprintInfo.results.map((column) => column.name),
+  );
+  const versionInfo = await env.DB
+    .prepare("PRAGMA table_info(item_versions)")
+    .all<{ name: string }>();
+  const versionColumns = new Set(
+    versionInfo.results.map((column) => column.name),
+  );
+  const statements: D1PreparedStatement[] = [];
+
+  if (!blueprintColumns.has("correct_reason")) {
+    statements.push(
+      env.DB.prepare(
+        "ALTER TABLE item_blueprints ADD COLUMN correct_reason TEXT NOT NULL DEFAULT ''",
+      ),
+    );
+  }
+  if (!blueprintColumns.has("reasoning_summary")) {
+    statements.push(
+      env.DB.prepare(
+        "ALTER TABLE item_blueprints ADD COLUMN reasoning_summary TEXT NOT NULL DEFAULT ''",
+      ),
+    );
+  }
+  if (!blueprintColumns.has("grammar_rule")) {
+    statements.push(
+      env.DB.prepare(
+        "ALTER TABLE item_blueprints ADD COLUMN grammar_rule TEXT NOT NULL DEFAULT ''",
+      ),
+    );
+  }
+  if (!versionColumns.has("content_set")) {
+    statements.push(
+      env.DB.prepare(
+        "ALTER TABLE item_versions ADD COLUMN content_set TEXT NOT NULL DEFAULT 'DEVELOPMENT_SEED'",
+      ),
+    );
+  }
+
+  if (statements.length > 0) {
+    await env.DB.batch(statements);
+  }
+}
+
 export function ensureDatabaseSchema() {
   if (!env.DB) {
     throw new Error("Cloudflare D1 binding DB is unavailable");
   }
 
-  initialization ??= env.DB.batch(
-    schemaStatements.map((statement) => env.DB.prepare(statement)),
-  ).then(() => undefined);
+  initialization ??= (async () => {
+    await env.DB.batch(
+      schemaStatements.map((statement) => env.DB.prepare(statement)),
+    );
+    await ensurePhase35Columns();
+  })();
 
   return initialization;
 }

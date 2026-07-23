@@ -1,6 +1,6 @@
 # Grammar Lab
 
-TOEFL ITP Level 1のStructure and Written Expressionを対象にした、非公式の学習Webアプリです。現在はPhase 1〜3の開発用プロトタイプで、4問のStructureと4問のWritten ExpressionをSeedデータとして収録しています。
+TOEFL ITP Level 1のStructure and Written Expressionを対象にした、非公式の学習Webアプリです。現在はPhase 3.5の開発用プロトタイプで、4問のStructureと4問のWritten ExpressionをSeedデータとして収録しています。
 
 ETS公式問題は収録していません。現在の8問は表示・採点・解説・復元フローを検証するための開発用データです。
 
@@ -14,6 +14,10 @@ ETS公式問題は収録していません。現在の8問は表示・採点・�
 - 問題表示、回答、即時採点、詳細解説、次の問題
 - Cookieで識別した学習セッションと回答のD1保存
 - ページ再読み込み後の進捗・採点結果復元
+- 正解理由、文の判断ポイント、Grammar Pointを優先表示する解説UI
+- モバイル表示、ネイティブラジオ操作、API再試行、多重操作防止
+
+Gold Setの投入形式は[`docs/gold-set-format.md`](docs/gold-set-format.md)を参照してください。
 
 ## 実行
 

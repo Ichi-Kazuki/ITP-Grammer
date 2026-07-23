@@ -27,6 +27,26 @@ test("all development seed questions pass the publication validator", () => {
   }
 });
 
+test("every Structure has one answer and every Written Expression item has four underlines", () => {
+  for (const question of seedQuestions) {
+    assert.equal(question.contentSet, "DEVELOPMENT_SEED");
+    assert.equal(question.versionNumber, 2);
+
+    if (question.itemType === "STRUCTURE") {
+      assert.equal(
+        question.options.filter((option) => option.isCorrect).length,
+        1,
+      );
+    } else {
+      const labels = question.parts
+        .filter((part) => part.label)
+        .map((part) => part.label)
+        .sort();
+      assert.deepEqual(labels, ["A", "B", "C", "D"]);
+    }
+  }
+});
+
 test("validator rejects ambiguous Structure and Written Expression items", () => {
   const structure = structuredClone(seedQuestions[0]);
   assert.equal(structure.itemType, "STRUCTURE");

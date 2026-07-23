@@ -2,6 +2,7 @@ export const answerLabels = ["A", "B", "C", "D"] as const;
 
 export type AnswerLabel = (typeof answerLabels)[number];
 export type ItemType = "STRUCTURE" | "WRITTEN_EXPRESSION";
+export type ContentSet = "DEVELOPMENT_SEED" | "GOLD_SET";
 export type ValidationStatus =
   | "DRAFT"
   | "IN_REVIEW"
@@ -30,6 +31,9 @@ export interface ItemBlueprint {
   editorDifficulty: 1 | 2 | 3 | 4 | 5;
   empiricalDifficulty: number | null;
   explanation: string;
+  correctReason: string;
+  reasoningSummary: string;
+  grammarRule: string;
   validationStatus: ValidationStatus;
 }
 
@@ -54,6 +58,7 @@ interface BaseQuestion {
   itemVersionId: string;
   versionNumber: number;
   developmentOrder: number;
+  contentSet: ContentSet;
   blueprint: ItemBlueprint;
 }
 
@@ -74,6 +79,7 @@ export interface PublicStructureQuestion {
   itemId: string;
   itemVersionId: string;
   itemType: "STRUCTURE";
+  contentSet: ContentSet;
   sentenceWithBlank: string;
   options: Array<Pick<StructureOption, "label" | "text">>;
 }
@@ -82,6 +88,7 @@ export interface PublicWrittenExpressionQuestion {
   itemId: string;
   itemVersionId: string;
   itemType: "WRITTEN_EXPRESSION";
+  contentSet: ContentSet;
   parts: Array<Pick<WrittenExpressionPart, "ordinal" | "text" | "label">>;
 }
 
@@ -92,6 +99,7 @@ export type PublicQuestion =
 export interface LabelFeedback {
   label: AnswerLabel;
   isCorrectAnswer: boolean;
+  text: string;
   explanation: string;
   correctionText: string | null;
 }
@@ -101,6 +109,9 @@ export interface AnswerFeedback {
   correctLabel: AnswerLabel;
   isCorrect: boolean;
   explanation: string;
+  correctReason: string;
+  reasoningSummary: string;
+  grammarRule: string;
   labels: LabelFeedback[];
   blueprint: ItemBlueprint;
 }

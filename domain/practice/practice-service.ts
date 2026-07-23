@@ -35,6 +35,7 @@ function publicQuestion(question: Question): PublicQuestion {
       itemId: question.itemId,
       itemVersionId: question.itemVersionId,
       itemType: question.itemType,
+      contentSet: question.contentSet,
       sentenceWithBlank: question.sentenceWithBlank,
       options: question.options.map(({ label, text }) => ({ label, text })),
     };
@@ -44,6 +45,7 @@ function publicQuestion(question: Question): PublicQuestion {
     itemId: question.itemId,
     itemVersionId: question.itemVersionId,
     itemType: question.itemType,
+    contentSet: question.contentSet,
     parts: question.parts.map(({ ordinal, text, label }) => ({
       ordinal,
       text,
@@ -63,6 +65,7 @@ function feedbackFor(
     labels = question.options.map((option) => ({
       label: option.label,
       isCorrectAnswer: option.isCorrect,
+      text: option.text,
       explanation: option.explanation,
       correctionText: null,
     }));
@@ -72,6 +75,7 @@ function feedbackFor(
       .map((part) => ({
         label: part.label as AnswerLabel,
         isCorrectAnswer: part.isError,
+        text: part.text.trim(),
         explanation: part.explanation ?? "",
         correctionText: part.correctionText,
       }));
@@ -82,6 +86,9 @@ function feedbackFor(
     correctLabel: answer,
     isCorrect: response.isCorrect,
     explanation: question.blueprint.explanation,
+    correctReason: question.blueprint.correctReason,
+    reasoningSummary: question.blueprint.reasoningSummary,
+    grammarRule: question.blueprint.grammarRule,
     labels,
     blueprint: question.blueprint,
   };
@@ -96,19 +103,20 @@ export class PracticeService {
 
   async startOrResume(learnerId: string): Promise<PracticeView> {
     await this.repository.ensureReady();
-    const questions = await this.repository.getPublishedQuestions();
+    const existing = await this.repository.findActiveSession(learnerId);
+    if (existing) {
+      const questions = await this.questionsForSession(existing.id);
+      return this.buildView(existing, questions);
+    }
+
+    const questions = await this.repository.getCurrentPublishedQuestions();
     if (questions.length === 0) {
       throw new Error("No published development questions are available");
     }
-
-    const existing = await this.repository.findActiveSession(learnerId);
-    const session =
-      existing ??
-      (await this.repository.createSession(
-        learnerId,
-        questions.map((question) => question.itemVersionId),
-      ));
-
+    const session = await this.repository.createSession(
+      learnerId,
+      questions.map((question) => question.itemVersionId),
+    );
     return this.buildView(session, questions);
   }
 
@@ -128,8 +136,10 @@ export class PracticeService {
       throw new Error("This session has already been completed");
     }
 
-    const questions = await this.repository.getPublishedQuestions();
     const sessionItems = await this.repository.getSessionItems(session.id);
+    const questions = await this.repository.getQuestionsByVersionIds(
+      sessionItems.map((item) => item.itemVersionId),
+    );
     const current = sessionItems[session.currentPosition];
     if (!current || current.itemVersionId !== input.itemVersionId) {
       throw new Error("The submitted item is not the current question");
@@ -164,17 +174,32 @@ export class PracticeService {
   async next(input: {
     learnerId: string;
     sessionId: string;
+    itemVersionId: string;
+    expectedPosition: number;
   }): Promise<PracticeView> {
     await this.repository.ensureReady();
-    const session = await this.ownedSession(input.sessionId, input.learnerId);
-    const questions = await this.repository.getPublishedQuestions();
+    let session = await this.ownedSession(input.sessionId, input.learnerId);
     const items = await this.repository.getSessionItems(session.id);
+    const questions = await this.repository.getQuestionsByVersionIds(
+      items.map((item) => item.itemVersionId),
+    );
+
+    if (
+      session.status === "COMPLETED" ||
+      session.currentPosition > input.expectedPosition
+    ) {
+      return this.buildView(session, questions);
+    }
+    if (session.currentPosition !== input.expectedPosition) {
+      throw new Error("The practice position is out of date; reload and try again");
+    }
+
     const responses = await this.repository.getResponses(session.id);
     const current = items[session.currentPosition];
 
     if (
-      session.status !== "IN_PROGRESS" ||
       !current ||
+      current.itemVersionId !== input.itemVersionId ||
       !responses.some(
         (response) => response.itemVersionId === current.itemVersionId,
       )
@@ -183,29 +208,35 @@ export class PracticeService {
     }
 
     if (session.currentPosition >= items.length - 1) {
-      await this.repository.completeSession(session.id);
-      return this.buildView(
-        { ...session, status: "COMPLETED", completedAt: new Date().toISOString() },
-        questions,
+      await this.repository.completeSession(
+        session.id,
+        input.expectedPosition,
       );
+      session = await this.ownedSession(input.sessionId, input.learnerId);
+      return this.buildView(session, questions);
     }
 
     const nextPosition = session.currentPosition + 1;
-    await this.repository.moveSession(session.id, nextPosition);
-    return this.buildView(
-      { ...session, currentPosition: nextPosition },
-      questions,
+    await this.repository.advanceSession(
+      session.id,
+      input.expectedPosition,
+      nextPosition,
     );
+    session = await this.ownedSession(input.sessionId, input.learnerId);
+    return this.buildView(session, questions);
   }
 
   async restart(learnerId: string): Promise<PracticeView> {
     await this.repository.ensureReady();
     const active = await this.repository.findActiveSession(learnerId);
     if (active) {
-      await this.repository.completeSession(active.id);
+      await this.repository.completeSession(
+        active.id,
+        active.currentPosition,
+      );
     }
 
-    const questions = await this.repository.getPublishedQuestions();
+    const questions = await this.repository.getCurrentPublishedQuestions();
     const session = await this.repository.createSession(
       learnerId,
       questions.map((question) => question.itemVersionId),
@@ -219,6 +250,13 @@ export class PracticeService {
       throw new Error("Practice session not found");
     }
     return session;
+  }
+
+  private async questionsForSession(sessionId: string) {
+    const items = await this.repository.getSessionItems(sessionId);
+    return this.repository.getQuestionsByVersionIds(
+      items.map((item) => item.itemVersionId),
+    );
   }
 
   private async buildView(
@@ -249,6 +287,7 @@ export class PracticeService {
       total: items.length,
       answeredCount: responses.length,
       correctCount: responses.filter((candidate) => candidate.isCorrect).length,
+      contentSet: questions[0]?.contentSet ?? null,
       question: question ? publicQuestion(question) : null,
       feedback:
         question && response ? feedbackFor(question, response) : null,

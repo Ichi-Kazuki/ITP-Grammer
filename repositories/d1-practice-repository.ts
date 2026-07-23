@@ -72,6 +72,7 @@ async function seedDevelopmentItems() {
         publicationStatus: "PUBLISHED",
         editorDifficulty: question.blueprint.editorDifficulty,
         empiricalDifficulty: question.blueprint.empiricalDifficulty,
+        contentSet: question.contentSet,
         contentHash: `development-seed:${question.itemVersionId}`,
         publishedAt: "2026-07-23T00:00:00.000Z",
       })
@@ -84,6 +85,9 @@ async function seedDevelopmentItems() {
         sentencePattern: question.blueprint.sentencePattern,
         requiredReasoning: question.blueprint.requiredReasoning,
         explanation: question.blueprint.explanation,
+        correctReason: question.blueprint.correctReason,
+        reasoningSummary: question.blueprint.reasoningSummary,
+        grammarRule: question.blueprint.grammarRule,
         validationStatus: question.blueprint.validationStatus,
       })
       .onConflictDoNothing();
@@ -154,7 +158,20 @@ export class D1PracticeRepository implements PracticeRepository {
     await seeding;
   }
 
-  async getPublishedQuestions(): Promise<Question[]> {
+  async getCurrentPublishedQuestions(): Promise<Question[]> {
+    return this.loadPublishedQuestions();
+  }
+
+  async getQuestionsByVersionIds(
+    itemVersionIds: string[],
+  ): Promise<Question[]> {
+    if (itemVersionIds.length === 0) return [];
+    return this.loadPublishedQuestions(itemVersionIds);
+  }
+
+  private async loadPublishedQuestions(
+    requestedVersionIds?: string[],
+  ): Promise<Question[]> {
     const db = getDb();
     const versionRows = await db
       .select({
@@ -165,12 +182,16 @@ export class D1PracticeRepository implements PracticeRepository {
         versionNumber: itemVersions.versionNumber,
         editorDifficulty: itemVersions.editorDifficulty,
         empiricalDifficulty: itemVersions.empiricalDifficulty,
+        contentSet: itemVersions.contentSet,
         primarySkillId: skills.id,
         primarySkillCode: skills.code,
         primarySkillNameJa: skills.nameJa,
         sentencePattern: itemBlueprints.sentencePattern,
         requiredReasoning: itemBlueprints.requiredReasoning,
         explanation: itemBlueprints.explanation,
+        correctReason: itemBlueprints.correctReason,
+        reasoningSummary: itemBlueprints.reasoningSummary,
+        grammarRule: itemBlueprints.grammarRule,
         validationStatus: itemBlueprints.validationStatus,
       })
       .from(itemVersions)
@@ -180,14 +201,24 @@ export class D1PracticeRepository implements PracticeRepository {
         eq(itemVersions.id, itemBlueprints.itemVersionId),
       )
       .innerJoin(skills, eq(itemBlueprints.primarySkillId, skills.id))
-      .where(eq(itemVersions.publicationStatus, "PUBLISHED"))
+      .where(
+        requestedVersionIds
+          ? and(
+              eq(itemVersions.publicationStatus, "PUBLISHED"),
+              inArray(itemVersions.id, requestedVersionIds),
+            )
+          : eq(itemVersions.publicationStatus, "PUBLISHED"),
+      )
       .orderBy(asc(items.developmentOrder), desc(itemVersions.versionNumber));
 
-    const latestRows = versionRows.filter(
-      (row, index, all) =>
-        all.findIndex((candidate) => candidate.itemId === row.itemId) === index,
-    );
-    const versionIds = latestRows.map((row) => row.itemVersionId);
+    const selectedRows = requestedVersionIds
+      ? versionRows
+      : versionRows.filter(
+          (row, index, all) =>
+            all.findIndex((candidate) => candidate.itemId === row.itemId) ===
+            index,
+        );
+    const versionIds = selectedRows.map((row) => row.itemVersionId);
     if (versionIds.length === 0) {
       return [];
     }
@@ -229,7 +260,7 @@ export class D1PracticeRepository implements PracticeRepository {
         .orderBy(asc(writtenExpressionParts.ordinal)),
     ]);
 
-    return latestRows.map((row) => {
+    return selectedRows.map((row) => {
       const primarySkill: SkillRef = {
         id: row.primarySkillId,
         code: row.primarySkillCode,
@@ -258,6 +289,10 @@ export class D1PracticeRepository implements PracticeRepository {
         editorDifficulty: row.editorDifficulty as 1 | 2 | 3 | 4 | 5,
         empiricalDifficulty: row.empiricalDifficulty,
         explanation: row.explanation,
+        correctReason: row.correctReason || row.explanation,
+        reasoningSummary:
+          row.reasoningSummary || row.requiredReasoning.join(" "),
+        grammarRule: row.grammarRule || row.explanation,
         validationStatus: row.validationStatus,
       };
 
@@ -273,6 +308,7 @@ export class D1PracticeRepository implements PracticeRepository {
           itemVersionId: row.itemVersionId,
           versionNumber: row.versionNumber,
           developmentOrder: row.developmentOrder,
+          contentSet: row.contentSet,
           itemType: "STRUCTURE" as const,
           sentenceWithBlank: structure.sentenceWithBlank,
           options: optionRows
@@ -294,6 +330,7 @@ export class D1PracticeRepository implements PracticeRepository {
         itemVersionId: row.itemVersionId,
         versionNumber: row.versionNumber,
         developmentOrder: row.developmentOrder,
+        contentSet: row.contentSet,
         itemType: "WRITTEN_EXPRESSION" as const,
         parts: writtenPartRows
           .filter((part) => part.itemVersionId === row.itemVersionId)
@@ -403,25 +440,45 @@ export class D1PracticeRepository implements PracticeRepository {
     await getDb().insert(responses).values(response).onConflictDoNothing();
   }
 
-  async moveSession(sessionId: string, currentPosition: number) {
-    await getDb()
+  async advanceSession(
+    sessionId: string,
+    expectedPosition: number,
+    nextPosition: number,
+  ) {
+    const rows = await getDb()
       .update(studySessions)
       .set({
-        currentPosition,
+        currentPosition: nextPosition,
         updatedAt: new Date().toISOString(),
       })
-      .where(eq(studySessions.id, sessionId));
+      .where(
+        and(
+          eq(studySessions.id, sessionId),
+          eq(studySessions.status, "IN_PROGRESS"),
+          eq(studySessions.currentPosition, expectedPosition),
+        ),
+      )
+      .returning({ id: studySessions.id });
+    return rows.length === 1;
   }
 
-  async completeSession(sessionId: string) {
+  async completeSession(sessionId: string, expectedPosition: number) {
     const now = new Date().toISOString();
-    await getDb()
+    const rows = await getDb()
       .update(studySessions)
       .set({
         status: "COMPLETED",
         updatedAt: now,
         completedAt: now,
       })
-      .where(eq(studySessions.id, sessionId));
+      .where(
+        and(
+          eq(studySessions.id, sessionId),
+          eq(studySessions.status, "IN_PROGRESS"),
+          eq(studySessions.currentPosition, expectedPosition),
+        ),
+      )
+      .returning({ id: studySessions.id });
+    return rows.length === 1;
   }
 }

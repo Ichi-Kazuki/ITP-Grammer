@@ -42,6 +42,15 @@ function validateBlueprint(question: Question, errors: string[]) {
   if (!blueprint.explanation.trim()) {
     errors.push("explanation is required");
   }
+  if (!blueprint.correctReason.trim()) {
+    errors.push("correct_reason is required");
+  }
+  if (!blueprint.reasoningSummary.trim()) {
+    errors.push("reasoning_summary is required");
+  }
+  if (!blueprint.grammarRule.trim()) {
+    errors.push("grammar_rule is required");
+  }
 
   const distractorLabels = blueprint.distractorMechanisms.map(
     (distractor) => distractor.label,

@@ -9,8 +9,9 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "npm run test:unit",
+    "test": "npm run test:unit && npm run test:ui",
     "test:unit": "node --test tests/item-validator.test.ts tests/practice-service.test.ts",
+    "test:ui": "node --test tests/phase35-ui-contract.test.mjs",
     "test:render": "node --test tests/rendered-html.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"

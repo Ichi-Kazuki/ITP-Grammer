@@ -15,13 +15,19 @@ function readCookie(request: Request, name: string) {
   return null;
 }
 
-function withLearnerCookie(response: Response, learnerId: string, isNew: boolean) {
+function withLearnerCookie(
+  response: Response,
+  learnerId: string,
+  isNew: boolean,
+  request: Request,
+) {
   if (isNew) {
+    const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
     response.headers.append(
       "Set-Cookie",
       `${learnerCookieName}=${encodeURIComponent(
         learnerId,
-      )}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`,
+      )}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${secure}`,
     );
   }
   return response;
@@ -38,6 +44,7 @@ export async function POST(request: Request) {
       sessionId?: string;
       itemVersionId?: string;
       selectedLabel?: string;
+      expectedPosition?: number;
     };
     const action = payload.action ?? "start";
     let view;
@@ -65,15 +72,25 @@ export async function POST(request: Request) {
         selectedLabel: payload.selectedLabel as AnswerLabel,
       });
     } else if (action === "next") {
-      if (!payload.sessionId) {
+      if (
+        !payload.sessionId ||
+        !payload.itemVersionId ||
+        !Number.isInteger(payload.expectedPosition) ||
+        (payload.expectedPosition ?? -1) < 0
+      ) {
         return Response.json(
-          { error: "sessionId is required" },
+          {
+            error:
+              "sessionId, itemVersionId, and expectedPosition are required",
+          },
           { status: 400 },
         );
       }
       view = await service.next({
         learnerId,
         sessionId: payload.sessionId,
+        itemVersionId: payload.itemVersionId,
+        expectedPosition: payload.expectedPosition as number,
       });
     } else {
       return Response.json({ error: "Unknown action" }, { status: 400 });
@@ -83,6 +100,7 @@ export async function POST(request: Request) {
       Response.json({ view }),
       learnerId,
       !existingLearnerId,
+      request,
     );
   } catch (error) {
     const message =
@@ -91,6 +109,7 @@ export async function POST(request: Request) {
       Response.json({ error: message }, { status: 500 }),
       learnerId,
       !existingLearnerId,
+      request,
     );
   }
 }

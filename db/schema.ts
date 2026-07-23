@@ -57,6 +57,11 @@ export const itemVersions = sqliteTable(
       .default("DRAFT"),
     editorDifficulty: integer("editor_difficulty").notNull(),
     empiricalDifficulty: real("empirical_difficulty"),
+    contentSet: text("content_set", {
+      enum: ["DEVELOPMENT_SEED", "GOLD_SET"],
+    })
+      .notNull()
+      .default("DEVELOPMENT_SEED"),
     contentHash: text("content_hash").notNull(),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
     publishedAt: text("published_at"),
@@ -85,6 +90,9 @@ export const itemBlueprints = sqliteTable("item_blueprints", {
     .$type<string[]>()
     .notNull(),
   explanation: text("explanation").notNull(),
+  correctReason: text("correct_reason").notNull().default(""),
+  reasoningSummary: text("reasoning_summary").notNull().default(""),
+  grammarRule: text("grammar_rule").notNull().default(""),
   validationStatus: text("validation_status", {
     enum: [
       "DRAFT",
